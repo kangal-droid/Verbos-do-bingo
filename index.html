@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bingo 3D dos Verbos</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            background:#0a1622;
+            color:white;
+            font-family:Arial, sans-serif;
+            overflow:hidden;
+            height:100vh;
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+        }
+        #header {
+            width:100%; padding:15px; background:#112233; text-align:center; font-size:24px; font-weight:bold;
+            box-shadow:0 0 20px #00ffff;
+        }
+        #bingo-machine {
+            width:320px; height:320px; margin:25px auto 15px;
+            border-radius:50%;
+            border:12px solid #00ffff;
+            box-shadow:0 0 50px #00ffff, inset 0 0 40px rgba(0,255,255,0.5);
+            position:relative;
+            overflow:hidden;
+            background:radial-gradient(circle, #1a2a3a, #0a1622);
+        }
+        canvas { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); }
+        #girar-btn {
+            padding:16px 50px; font-size:22px; font-weight:bold; background:#fff; color:#000;
+            border:none; border-radius:50px; box-shadow:0 6px 20px #00ffff; cursor:pointer;
+        }
+        #players { position:absolute; bottom:30px; left:20px; z-index:10; }
+        .player {
+            background:#fff; color:#000; padding:12px 20px; margin-bottom:10px; border-radius:10px;
+            min-width:220px; display:flex; justify-content:space-between; align-items:center;
+            box-shadow:0 4px 15px rgba(0,0,0,0.4);
+        }
+        .player-name { border:none; background:none; font-weight:bold; width:130px; outline:none; font-size:17px; }
+        .score { color:#00cc00; font-weight:bold; }
+        #frase {
+            position:absolute; bottom:130px; left:50%; transform:translateX(-50%);
+            font-size:23px; color:#00ffff; text-align:center; text-shadow:0 0 20px #00ffff;
+            z-index:20; pointer-events:none;
+        }
+        #status {
+            position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+            color:#00ffff; font-size:18px; text-shadow:0 0 15px #00ffff; z-index:5;
+        }
+    </style>
+</head>
+<body>
+
+<div id="header">🌟 Bingo 3D dos Verbos</div>
+
+<div id="bingo-machine">
+    <div id="status">Carregando universo 3D...</div>
+</div>
+
+<button id="girar-btn" onclick="girar()">🎡 Girar manivela</button>
+
+<div id="players">
+    <div class="player"><input type="text" class="player-name" value="Jogador 1" id="nome1"><span>Pontos: <span class="score" id="score1">0</span></span></div>
+    <div class="player"><input type="text" class="player-name" value="Jogador 2" id="nome2"><span>Pontos: <span class="score" id="score2">0</span></span></div>
+    <div class="player"><input type="text" class="player-name" value="Jogador 3" id="nome3"><span>Pontos: <span class="score" id="score3">0</span></span></div>
+    <div class="player"><input type="text" class="player-name" value="Jogador 4" id="nome4"><span>Pontos: <span class="score" id="score4">0</span></span></div>
+</div>
+
+<div id="frase"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"></script>
+
+<script>
+    window.onload = function() {
+        console.log("%c🚀 Bingo 3D iniciado - versão à prova de balas", "color:#00ffff; font-size:16px");
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+        const container = document.getElementById('bingo-machine');
+        container.appendChild(renderer.domElement);
+
+        function resize() {
+            const size = 300;
+            renderer.setSize(size, size);
+            camera.aspect = 1;
+            camera.updateProjectionMatrix();
+        }
+        resize();
+
+        // Luz + ambiente
+        scene.add(new THREE.AmbientLight(0xffffff, 1));
+        const light = new THREE.PointLight(0x00ffff, 2);
+        light.position.set(0, 10, 10);
+        scene.add(light);
+
+        const world = new CANNON.World();
+        world.gravity.set(0, -9.8, 0);
+
+        // Esfera contêiner visível
+        const sphereGeo = new THREE.SphereGeometry(3, 64, 64);
+        const sphereMat = new THREE.MeshBasicMaterial({ 
+            color: 0x112233, 
+            wireframe: true, 
+            transparent: true, 
+            opacity: 0.4 
+        });
+        const esfera = new THREE.Mesh(sphereGeo, sphereMat);
+        scene.add(esfera);
+
+        const esferaBody = new CANNON.Body({ mass: 0, shape: new CANNON.Sphere(3) });
+        world.addBody(esferaBody);
+
+        // BOLINHAS 3D SUPER VISÍVEIS
+        const bolas = [];
+        for (let i = 0; i < 20; i++) {
+            const geo = new THREE.SphereGeometry(0.32, 32, 32);
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0x00ffff,
+                transparent: true,
+                opacity: 1
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            scene.add(mesh);
+
+            const body = new CANNON.Body({
+                mass: 1,
+                shape: new CANNON.Sphere(0.32),
+                position: new CANNON.Vec3(
+                    (Math.random()-0.5)*3.8,
+                    Math.random()*3 + 1,
+                    (Math.random()-0.5)*3.8
+                )
+            });
+            world.addBody(body);
+            bolas.push({mesh, body});
+        }
+
+        camera.position.z = 8;
+
+        document.getElementById("status").style.display = "none";
+        console.log("%c✅ Bolinhas 3D carregadas com sucesso!", "color:#00ff00");
+
+        window.girar = function() {
+            console.log("🎡 Manivela girada!");
+            document.getElementById("frase").innerHTML = "";
+            bolas.forEach(b => {
+                b.body.velocity.set(
+                    (Math.random()-0.5)*18,
+                    Math.random()*16 + 8,
+                    (Math.random()-0.5)*18
+                );
+            });
+
+            setTimeout(() => {
+                const frases = [
+                    {texto:"João caiu", tipo:"VI"},
+                    {texto:"Maria comeu bolo", tipo:"VTD"},
+                    {texto:"Pedro gosta de música", tipo:"VTI"},
+                    {texto:"Ana está feliz", tipo:"VL"},
+                    {texto:"Carlos deu um presente à amiga", tipo:"VTDI"}
+                ];
+                const f = frases[Math.floor(Math.random()*frases.length)];
+                document.getElementById("frase").innerHTML = `<strong>\( {f.texto}</strong><br><span style="font-size:18px">( \){f.tipo})</span>`;
+            }, 1800);
+        };
+
+        function animate() {
+            requestAnimationFrame(animate);
+            world.step(1/60);
+            bolas.forEach(b => {
+                b.mesh.position.copy(b.body.position);
+                b.mesh.quaternion.copy(b.body.quaternion);
+            });
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', resize);
+    };
+</script>
+</body>
+</html>
